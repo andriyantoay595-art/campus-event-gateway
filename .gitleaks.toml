@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "undiknas-internal-api-key"
+description = "Kunci API internal kampus UNDIKNAS"
+regex = '''UNDIKNAS-SEC-[A-Z0-9]{16}'''

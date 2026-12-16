@@ -1,0 +1,6 @@
+rules:
+  - id: undiknas-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess dengan shell=True rawan injeksi perintah (CWE-78)
+    pattern: subprocess.$FUNC(..., shell=True, ...)
