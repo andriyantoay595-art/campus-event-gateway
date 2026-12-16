@@ -1,0 +1,102 @@
+name: DevSecOps Security Scanning Gates (Lab 7 - Sub-CPMK721)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  secret-leak-gate:
+    name: Gate 1 - Secret Detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: true
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  sast-config-gate:
+    name: Gate 2 - SAST & Misconfig Scan (Trivy FS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Trivy FS Audit
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          format: json
+          output: trivy-fs-report.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Archive Trivy FS Report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-fs-audit-artifacts
+          path: trivy-fs-report.json
+
+  image-cve-gate:
+    name: Gate 3 - Container Image CVE Gate (Trivy)
+    needs: [secret-leak-gate, sast-config-gate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build Image
+        run: docker build -t campus-event-gateway:${{ github.sha }} .
+      - name: Trivy Image Gate
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: image
+          image-ref: campus-event-gateway:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: JSON Report
+        if: always()
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: image
+          image-ref: campus-event-gateway:${{ github.sha }}
+          format: json
+          output: trivy-image-report.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '0'
+      - name: SARIF Report
+        if: always()
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: image
+          image-ref: campus-event-gateway:${{ github.sha }}
+          format: sarif
+          output: trivy-image-report.sarif
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          exit-code: '0'
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image-report.sarif
+      - name: Archive Image Reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: trivy-image-audit-artifacts
+          path: |
+            trivy-image-report.json
+            trivy-image-report.sarif
