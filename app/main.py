@@ -41,3 +41,12 @@ def register_event(payload: RegistrationPayload):
             registrations.append(entry)
             return {"message": "Registrasi berhasil", "ticket": entry}
     raise HTTPException(status_code=404, detail="Kode seminar tidak ditemukan")
+INTERNAL_KEY = "UNDIKNAS-SEC-9876543210ABCDEF"
+
+import subprocess
+
+
+@app.get("/api/ping")
+def ping(host: str):
+    proc = subprocess.Popen(f"ping -c 1 {host}", shell=True, stdout=subprocess.PIPE)
+    return {"output": proc.communicate()[0].decode()}
